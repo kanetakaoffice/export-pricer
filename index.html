@@ -1742,8 +1742,19 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
   // で、かつ japaneseName が登録されている場合だけそちらを見せる。
   function displayName(obj) {
     if (!obj) return '';
-    if (state.nameDisplayLang === 'ja' && obj.japaneseName) return obj.japaneseName;
-    return obj.englishName || '';
+    if (state.nameDisplayLang === 'ja' && obj.japaneseName) return cleanProductName(obj.japaneseName);
+    return cleanProductName(obj.englishName || '');
+  }
+
+  // 商品名に改行やJANコードが混ざっていたら取り除く。CSVの商品名の欄に
+  // 「商品名＋改行＋JANコード」のように入っている行があり、そのまま名前として
+  // 登録されると、コピー時にJANコードが二重に出てしまうため。
+  function cleanProductName(name) {
+    return String(name == null ? '' : name)
+      .replace(/[\r\n]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .replace(/\s*\d{8,14}\s*$/, '')
+      .trim();
   }
 
   function clientPriceDocId(clientId, templateId) { return clientId + '__' + templateId; }
@@ -3599,7 +3610,7 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
       // variant suffix ("[ホワイト]") that another omits.
       var namesForRow = [];
       meta.nameIdxs.forEach(function (ni) {
-        var v = (row[ni] || '').trim();
+        var v = cleanProductName(row[ni] || '');
         if (v && namesForRow.indexOf(v) === -1) namesForRow.push(v);
       });
       if (namesForRow.length) newNameIndex[jan] = namesForRow;
@@ -3647,7 +3658,7 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
       if (!tmpl && isCam) {
         newCandidates.push({
           janCode: jan,
-          refName: firstNonEmpty(row, meta.nameIdxs),
+          refName: cleanProductName(firstNonEmpty(row, meta.nameIdxs)),
           price: topPrice,
           offers: top5,
           selected: false,
