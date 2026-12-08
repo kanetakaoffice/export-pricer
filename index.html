@@ -1078,6 +1078,10 @@
   .sc-regname-en { font-size: 15px; font-weight: 700; word-break: break-word; }
   .sc-regname-ja { font-size: 12.5px; color: var(--text-muted); word-break: break-word; }
   .name-suggest-item .ns-sub { display: block; font-size: 11px; color: var(--text-muted); margin-top: 2px; font-weight: 400; }
+  .new-product-area { margin-top: 12px; padding: 12px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--surface-2); display: flex; flex-direction: column; gap: 12px; }
+  .new-product-area[hidden] { display: none; }
+  .npa-head { display: flex; align-items: center; justify-content: space-between; font-size: 14px; }
+  .name-suggest-item.new-item { border-top: 1px dashed var(--border); color: var(--accent-strong); font-weight: 600; }
   .add-details { border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); }
   .add-details > summary { cursor: pointer; padding: 10px 12px; font-size: 13px; font-weight: 600; list-style: none; display: flex; flex-direction: column; gap: 2px; }
   .add-details > summary::-webkit-details-marker { display: none; }
@@ -1586,7 +1590,7 @@
           <span class="scan-cta-text"><b>バーコードを読み取って追加</b><small>JANから商品名と相場を自動入力</small></span>
         </button>
         <div class="jan-scan-note" id="janScanNote" hidden></div>
-        <div class="scan-or"><span>または商品名で検索（登録済みの商品を選ぶと確認画面が開きます）</span></div>
+        <div class="scan-or"><span>または商品名で検索（見つからない商品は、候補の一番下から登録）</span></div>
         <div class="add-grid">
           <div class="field full name-field">
             <div class="field-label-row">
@@ -1596,38 +1600,37 @@
             <input type="text" id="inName" placeholder="商品名の一部（例：R5）" autocomplete="off">
             <div class="name-suggest" id="nameSuggest"></div>
           </div>
-          <div class="field full add-summary-wrap"><div class="add-summary" id="addSummary"></div></div>
-          <div class="field full">
-            <details class="add-details" id="addDetails">
-              <summary>新しい商品を登録する<small>名前で見つからない商品は、ここに相場などを入れて追加します</small></summary>
-              <div class="add-details-body">
-                <div class="field full">
-                  <label for="inQty">数量</label>
-                  <input type="number" id="inQty" step="1" min="1" inputmode="numeric" value="1">
-                </div>
-                <div class="field full">
-                  <label for="inNameJa">商品名（日本語・任意）</label>
-                  <input type="text" id="inNameJa" placeholder="例：キヤノン EOS R5 ボディ" autocomplete="off">
-                </div>
-                <div class="field full">
-                  <label for="inBase">相場 (JPY)</label>
-                  <input type="number" id="inBase" step="1" inputmode="numeric" placeholder="180000">
-                  <div class="field-hint" id="prevBaseHint"></div>
-                </div>
-                <div class="field full">
-                  <label for="inJan">JANコード（任意）</label>
-                  <input type="text" id="inJan" inputmode="numeric" placeholder="4549292157345">
-                </div>
-                <div class="field full" id="janNameBox"></div>
-                <div class="field full" id="scannerPriceBox"></div>
-                <div class="field full">
-                  <label class="checkbox-row" for="inRound">
-                    <input type="checkbox" id="inRound">
-                    100円丸め
-                  </label>
-                </div>
-              </div>
-            </details>
+        </div>
+        <div class="new-product-area" id="newProductArea" hidden>
+          <div class="npa-head">
+            <b>新しい商品を登録する</b>
+            <button type="button" class="field-clear-btn" id="npaCloseBtn">✕ やめる</button>
+          </div>
+          <div class="add-summary" id="addSummary"></div>
+          <div class="field">
+            <label for="inQty">数量</label>
+            <input type="number" id="inQty" step="1" min="1" inputmode="numeric" value="1">
+          </div>
+          <div class="field">
+            <label for="inNameJa">商品名（日本語・任意）</label>
+            <input type="text" id="inNameJa" placeholder="例：キヤノン EOS R5 ボディ" autocomplete="off">
+          </div>
+          <div class="field">
+            <label for="inBase">相場 (JPY)</label>
+            <input type="number" id="inBase" step="1" inputmode="numeric" placeholder="180000">
+            <div class="field-hint" id="prevBaseHint"></div>
+          </div>
+          <div class="field">
+            <label for="inJan">JANコード（任意）</label>
+            <input type="text" id="inJan" inputmode="numeric" placeholder="4549292157345">
+          </div>
+          <div class="field" id="janNameBox"></div>
+          <div class="field" id="scannerPriceBox"></div>
+          <div class="field">
+            <label class="checkbox-row" for="inRound">
+              <input type="checkbox" id="inRound">
+              100円丸め
+            </label>
           </div>
           <div class="preview-line">
             <span class="label">提案価格プレビュー</span>
@@ -1636,8 +1639,8 @@
               <span class="prev-value mono" id="prevProposalValue"></span>
             </span>
           </div>
+          <button class="btn-primary" id="addBtn">リストに追加</button>
         </div>
-        <button class="btn-primary" id="addBtn">リストに追加</button>
       </section>
 
     </div>
@@ -2060,7 +2063,13 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
   var inQty = document.getElementById('inQty');
   var inJan = document.getElementById('inJan');
   var inRound = document.getElementById('inRound');
-  var addDetails = document.getElementById('addDetails');
+  var newProductArea = document.getElementById('newProductArea');
+  function openNewProductArea() {
+    newProductArea.hidden = false;
+    refreshAddSummary();
+    setTimeout(function () { try { newProductArea.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) {} }, 50);
+  }
+  function closeNewProductArea() { newProductArea.hidden = true; }
   var addSummaryEl = document.getElementById('addSummary');
   var previewValue = document.getElementById('previewValue');
   var addBtn = document.getElementById('addBtn');
@@ -2315,6 +2324,7 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
     var typed = inName.value.trim().toLowerCase();
     renderNameSuggestions(inName.value);
     if (!typed) {
+      closeNewProductArea();
       // Name field was cleared (by hand or via the clear button) — clear the
       // rest of the form too, since she's switching to a different product.
       inBase.value = '';
@@ -2346,6 +2356,9 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
     renderScannerPriceBox();
     renderJanNameBox();
   });
+  document.getElementById('npaCloseBtn').addEventListener('click', function () {
+    closeNewProductArea();
+  });
   clearNameBtn.addEventListener('click', function () {
     inName.value = '';
     inName.dispatchEvent(new Event('input'));
@@ -2371,7 +2384,7 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
 
   function renderNameSuggestions(query) {
     var typed = query.trim();
-    if (!typed || !state.templates.length) { hideNameSuggestions(); return; }
+    if (!typed) { hideNameSuggestions(); return; }
     var typedLower = typed.toLowerCase();
     var typedNorm = normalizeForMatch(typed);
     // 英語名・日本語名どちらでも検索できる（表示言語の設定とは関係なく、
@@ -2380,13 +2393,6 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
       return normalizeForMatch(t.englishName).indexOf(typedNorm) !== -1 ||
         normalizeForMatch(t.japaneseName || '').indexOf(typedNorm) !== -1;
     });
-    // Exact match already filled the form silently — no need to show a
-    // single suggestion identical to what's already typed.
-    if (matches.length === 1 && matches[0].englishName.toLowerCase() === typedLower) {
-      hideNameSuggestions();
-      return;
-    }
-    if (!matches.length) { hideNameSuggestions(); return; }
     matches.sort(function (a, b) {
       var ai = normalizeForMatch(a.englishName).indexOf(typedNorm);
       var bi = normalizeForMatch(b.englishName).indexOf(typedNorm);
@@ -2394,8 +2400,9 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
       return a.englishName.localeCompare(b.englishName);
     });
     matches = matches.slice(0, 8);
+    var exact = matches.some(function (t) { return t.englishName.toLowerCase() === typedLower; });
     nameSuggestActiveIdx = -1;
-    nameSuggest.innerHTML = matches.map(function (t) {
+    var html = matches.map(function (t) {
       // 表示言語の設定に合わせた見出し（日本語名が未登録ならそのまま英語名）。
       var label = displayName(t) || t.englishName;
       // Highlighting only makes sense when the typed text appears literally
@@ -2408,6 +2415,12 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
       var sub = (t.janCode ? 'JAN ' + esc(t.janCode) : 'JAN未登録') + (t.basePriceJPY ? '　前回の相場 ' + fmtYen(t.basePriceJPY) : '');
       return '<button type="button" class="name-suggest-item" data-name="' + esc(t.englishName) + '">' + highlighted + '<span class="ns-sub">' + sub + '</span></button>';
     }).join('');
+    // 候補の一番下：入力した名前を、新しい商品として登録する入口（同じ名前がすでにある時は出さない）。
+    if (!exact) {
+      html += '<button type="button" class="name-suggest-item new-item" data-new="1" data-name="' + esc(typed) + '">＋ 「' + esc(typed) + '」を新しい商品として登録する</button>';
+    }
+    if (!html) { hideNameSuggestions(); return; }
+    nameSuggest.innerHTML = html;
     nameSuggest.classList.add('open');
   }
 
@@ -2417,7 +2430,17 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
     nameSuggestActiveIdx = -1;
   }
 
-  function chooseNameSuggestion(name) {
+  function chooseNameSuggestion(name, isNew) {
+    if (isNew) {
+      // 登録のない商品：入力した名前のまま「新しい商品を登録する」欄を開く。
+      hideNameSuggestions();
+      inName.value = name;
+      inName.dispatchEvent(new Event('input'));
+      hideNameSuggestions();
+      openNewProductArea();
+      inBase.focus();
+      return;
+    }
     var t = state.templates.filter(function (x) { return x.englishName === name; })[0];
     hideNameSuggestions();
     if (!t) {
@@ -2437,11 +2460,11 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
     // mousedown (not click) so this fires before the input's blur handler
     // hides the box — otherwise a tap on a suggestion closes it first.
     var btn = e.target.closest('.name-suggest-item');
-    if (btn) { e.preventDefault(); chooseNameSuggestion(btn.getAttribute('data-name')); }
+    if (btn) { e.preventDefault(); chooseNameSuggestion(btn.getAttribute('data-name'), btn.getAttribute('data-new') === '1'); }
   });
   nameSuggest.addEventListener('touchstart', function (e) {
     var btn = e.target.closest('.name-suggest-item');
-    if (btn) { e.preventDefault(); chooseNameSuggestion(btn.getAttribute('data-name')); }
+    if (btn) { e.preventDefault(); chooseNameSuggestion(btn.getAttribute('data-name'), btn.getAttribute('data-new') === '1'); }
   }, { passive: false });
 
   inName.addEventListener('focus', function () {
@@ -2464,7 +2487,7 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
     } else if (e.key === 'Enter') {
       if (nameSuggestActiveIdx >= 0 && items[nameSuggestActiveIdx]) {
         e.preventDefault();
-        chooseNameSuggestion(items[nameSuggestActiveIdx].getAttribute('data-name'));
+        chooseNameSuggestion(items[nameSuggestActiveIdx].getAttribute('data-name'), items[nameSuggestActiveIdx].getAttribute('data-new') === '1');
       }
       return;
     } else if (e.key === 'Escape') {
@@ -2490,7 +2513,7 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
       addSummaryEl.textContent = '登録済み（候補をタップして追加できます）';
     } else {
       addSummaryEl.className = 'add-summary warn';
-      addSummaryEl.textContent = '登録のない商品です。下の「新しい商品を登録する」に相場を入れてください';
+      addSummaryEl.textContent = '登録のない商品です。相場を入れて追加してください';
     }
   }
 
@@ -2928,7 +2951,7 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
       var denied = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError');
       scanStatus.textContent = denied
         ? 'カメラの使用が許可されていません。ブラウザ（端末）の設定でカメラを許可してください。'
-        : 'カメラを起動できませんでした。商品名で検索して追加するか、「新しい商品を登録する」にJANコードを入れてください。';
+        : 'カメラを起動できませんでした。商品名で検索して追加してください。';
     }
 
     if (detector) {
@@ -3069,7 +3092,7 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
         '<input type="text" class="sc-in" id="scManualJa" placeholder="日本語の商品名（任意）" autocomplete="off">' + jaCandChipsHtml(jan, 'scManualJa') + '</span></label>' +
       '</div>') +
       '<div class="sc-sec">相場を選んでください' + (offers.length ? '（買取業者ごと）' : '') + '</div>' +
-      (!offers.length ? '<div class="sc-hint">' + (!jan ? 'この商品はJANコードが未登録のため、各社の相場は出ません（追加欄の「新しい商品を登録する」でJANコードを登録すると出ます）。' : hasCsv ? 'このJANコードの買取スキャナー価格はCSVに見つかりませんでした。' : '買取スキャナーのCSVを読み込むと、ここに各社の価格が出ます。') + '</div>' : '') +
+      (!offers.length ? '<div class="sc-hint">' + (!jan ? 'この商品はJANコードが未登録のため、各社の相場は出ません（商品リストの「編集」でJANコードを入れると、次回から出ます）。' : hasCsv ? 'このJANコードの買取スキャナー価格はCSVに見つかりませんでした。' : '買取スキャナーのCSVを読み込むと、ここに各社の価格が出ます。') + '</div>' : '') +
       '<div class="sc-opts">' +
       priceOpts.map(function (o, i) {
         return '<label class="sc-opt"><input type="radio" name="scPrice" value="' + i + '"><span class="sc-opt-body sc-price-row"><span class="sc-opt-main">' + esc(o.main) + (o.tag ? '<span class="sc-tag">' + o.tag + '</span>' : '') + '</span><span class="sc-price mono">&yen;' + Math.round(o.price).toLocaleString('ja-JP') + '</span></span></label>';
@@ -3228,9 +3251,9 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
     var base = parseFloat(inBase.value);
     if (!name) { inName.focus(); return; }
     if (!isFinite(base) || base <= 0) {
-      addDetails.open = true;
+      openNewProductArea();
       inBase.focus();
-      showSyncNote('相場を入力してください（新しい商品は「新しい商品を登録する」に入れます）', true);
+      showSyncNote('相場を入力してください', true);
       return;
     }
     var qty = parseInt(inQty.value, 10);
@@ -3304,7 +3327,7 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
     setJanScanNote('');
     addFormTouched = false;
     currentMatchedTemplate = null;
-    addDetails.open = false;
+    closeNewProductArea();
     inRound.checked = !!state.settings.roundTo100;
     updatePreview();
   });
