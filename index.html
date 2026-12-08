@@ -1072,6 +1072,9 @@
     letter-spacing: 0.02em;
   }
   .sc-regname { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--accent-soft); }
+  .sc-jacands { display: flex; flex-wrap: wrap; gap: 6px; }
+  .sc-jacand { appearance: none; border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 999px; padding: 6px 10px; font-size: 12px; text-align: left; cursor: pointer; word-break: break-word; }
+  .sc-jacand:hover { border-color: var(--accent); color: var(--accent-strong); }
   .sc-regname-en { font-size: 15px; font-weight: 700; word-break: break-word; }
   .sc-regname-ja { font-size: 12.5px; color: var(--text-muted); word-break: break-word; }
   .name-suggest-item .ns-sub { display: block; font-size: 11px; color: var(--text-muted); margin-top: 2px; font-weight: 400; }
@@ -2738,6 +2741,7 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
         '<div class="jan-name-row"><span class="k">英語名の候補:</span>' + esc(guess) + '</div>' +
         '<div class="jan-name-btns">' +
           '<button type="button" class="jan-name-btn" data-idx="' + idx + '">この英語名を使う</button>' +
+          '<button type="button" class="jan-name-btn" data-idx="' + idx + '" data-ja="1">日本語名に使う</button>' +
           '<button type="button" class="jan-name-btn ghost" data-idx="' + idx + '" data-translate="1">Google翻訳で確認</button>' +
         '</div>' +
       '</div>';
@@ -2785,7 +2789,9 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
       btn.addEventListener('click', function () {
         var idx = parseInt(btn.getAttribute('data-idx'), 10);
         var refName = refNames[idx];
-        if (btn.getAttribute('data-translate')) {
+        if (btn.getAttribute('data-ja')) {
+          inNameJa.value = cleanProductName(refName);
+        } else if (btn.getAttribute('data-translate')) {
           var url = 'https://translate.google.com/?sl=ja&tl=en&text=' + encodeURIComponent(refName) + '&op=translate';
           window.open(url, '_blank', 'noopener');
         } else {
@@ -2991,6 +2997,22 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
 
   // jan: 読み取ったJANコード。opts.mode === 'search' の時は、名前の検索で選んだ登録済みの
   // 商品（opts.tmpl）の確認画面として開く（JANが未登録の商品もある）。
+  // 買取スキャナーのCSVにあるその商品の名前（日本語）の候補。
+  function jaNameCandidates(jan) {
+    var out = [];
+    (jan ? (csvNameByJan[jan] || []) : []).forEach(function (n) {
+      var c = cleanProductName(n);
+      if (c && out.indexOf(c) === -1) out.push(c);
+    });
+    return out;
+  }
+  function jaCandChipsHtml(jan, targetId) {
+    var c = jaNameCandidates(jan);
+    if (!c.length) return jan ? '<div class="sc-hint">日本語名の候補は、買取スキャナーのCSVに見つかりませんでした。</div>' : '';
+    return '<div class="sc-hint">日本語名の候補（タップで入力）</div><div class="sc-jacands">' +
+      c.map(function (n) { return '<button type="button" class="sc-jacand" data-target="' + targetId + '" data-ja="' + esc(n) + '">' + esc(n) + '</button>'; }).join('') + '</div>';
+  }
+
   function openScanConfirm(jan, opts) {
     opts = opts || {};
     jan = jan || '';
@@ -3036,7 +3058,7 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
             '<div class="sc-regname-en">' + esc(tmpl.englishName) + '</div>' +
             (tmpl.japaneseName
               ? '<div class="sc-regname-ja">' + esc(tmpl.japaneseName) + '</div>'
-              : '<input type="text" class="sc-in" id="scJaOnly" placeholder="日本語の商品名（任意）" autocomplete="off">') +
+              : '<input type="text" class="sc-in" id="scJaOnly" placeholder="日本語の商品名（任意）" autocomplete="off">' + jaCandChipsHtml(jan, 'scJaOnly')) +
           '</div>'
         : '<div class="sc-sec">商品名を選んでください</div><div class="sc-opts">' +
       nameOpts.map(function (o, i) {
@@ -3044,7 +3066,7 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
       }).join('') +
       '<label class="sc-opt"><input type="radio" name="scName" value="manual"><span class="sc-opt-body"><span class="sc-opt-main">手入力する</span>' +
         '<input type="text" class="sc-in" id="scManualEn" placeholder="英語の商品名（例：Canon EOS R5 Body）" autocomplete="off">' +
-        '<input type="text" class="sc-in" id="scManualJa" placeholder="日本語の商品名（任意）" autocomplete="off"></span></label>' +
+        '<input type="text" class="sc-in" id="scManualJa" placeholder="日本語の商品名（任意）" autocomplete="off">' + jaCandChipsHtml(jan, 'scManualJa') + '</span></label>' +
       '</div>') +
       '<div class="sc-sec">相場を選んでください' + (offers.length ? '（買取業者ごと）' : '') + '</div>' +
       (!offers.length ? '<div class="sc-hint">' + (!jan ? 'この商品はJANコードが未登録のため、各社の相場は出ません（追加欄の「新しい商品を登録する」でJANコードを登録すると出ます）。' : hasCsv ? 'このJANコードの買取スキャナー価格はCSVに見つかりませんでした。' : '買取スキャナーのCSVを読み込むと、ここに各社の価格が出ます。') + '</div>' : '') +
@@ -3132,6 +3154,16 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
   });
   scanConfirmEl.addEventListener('click', function (e) {
     if (!sc) return;
+    var chip = e.target.closest('.sc-jacand');
+    if (chip) {
+      e.preventDefault();
+      var tgt = document.getElementById(chip.getAttribute('data-target'));
+      if (tgt) {
+        tgt.value = chip.getAttribute('data-ja');
+        tgt.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      return;
+    }
     var btn = e.target.closest('[data-act]');
     if (!btn) return;
     var act = btn.getAttribute('data-act');
