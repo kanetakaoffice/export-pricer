@@ -1927,6 +1927,13 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
 
     document.addEventListener('touchstart', function (e) {
       if (refreshing || pageScrollTop() > 0 || e.touches.length !== 1) { startY = null; return; }
+      // 確認画面・カメラ・メニューなどが開いている間、またはそれらの中を
+      // スクロールしている時は「引っ張って更新」を働かせない
+      // （下にスクロールしたつもりが画面ごと更新されてしまうため）。
+      if (e.target && e.target.closest && e.target.closest('.sc-overlay, .scan-overlay, .drawer-overlay, .drawer, [role="dialog"]')) { startY = null; return; }
+      for (var n = e.target; n && n !== document.body && n.nodeType === 1; n = n.parentElement) {
+        if (n.scrollTop > 0) { startY = null; return; }
+      }
       startY = e.touches[0].clientY;
       lastDy = 0;
     }, { passive: true });
