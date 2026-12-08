@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <title>Export Pricer</title>
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#a8631d">
@@ -1482,6 +1482,17 @@
     .layout-grid > .preview-panel .pv-text { max-height: none; flex: 1; min-height: 160px; }
     .pv-copy-btn { padding: 14px; font-size: 15px; }
     #copyBtn { display: none; }
+  }
+
+  /* iPhone: iOS zooms the whole page when a field with font-size < 16px is
+     focused (and stays zoomed afterwards). Keep every control at 16px on
+     touch devices so the page is always shown at the right size. */
+  @media (hover: none) and (pointer: coarse) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+    select,
+    textarea {
+      font-size: 16px !important;
+    }
   }
 </style>
 </head>
