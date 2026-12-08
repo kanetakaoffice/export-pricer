@@ -712,6 +712,10 @@
   .fc-basis { display: inline-block; font-size: 10px; font-weight: 600; margin-top: 2px; padding: 1px 6px; border-radius: 5px; background: var(--surface-2); border: 1px solid var(--border); color: var(--text-muted); }
   .fc-basis.fixed { background: var(--accent); color: var(--accent-contrast); border-color: var(--accent); }
   .fc-total { font-size: 12px; color: var(--text-muted); text-align: right; }
+  .fc-sec { font-size: 12px; font-weight: 700; color: var(--text-muted); }
+  .fc-text { margin: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text); font-family: inherit; font-size: 13px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; max-height: 42vh; overflow-y: auto; user-select: text; -webkit-user-select: text; }
+  .pv-title { font-size: 14px; font-weight: 700; }
+  .preview-panel { display: none; }
   .fc-btns { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
   .fc-btns .btn-primary { padding: 14px; font-size: 15px; }
   .sc-btns { display: flex; flex-direction: column; gap: 8px; margin-top: 2px; }
@@ -1434,6 +1438,21 @@
       grid-template-columns: 1fr;
     }
   }
+
+  /* 広い画面：内容を左に寄せ、右に「送付用プレビュー」を常に表示する。 */
+  @media (min-width: 1500px) {
+    .app { max-width: none; margin: 0; padding: 0 32px 48px; }
+    .layout-grid { grid-template-columns: minmax(0, 560px) 380px 440px; justify-content: start; gap: 20px; }
+    .layout-grid > .preview-panel {
+      display: flex; flex-direction: column; gap: 10px;
+      grid-column: 3; grid-row: 1 / span 2;
+      position: sticky; top: 90px; max-height: calc(100vh - 106px); overflow-y: auto;
+      background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 14px;
+    }
+    .layout-grid > .preview-panel .pv-text { max-height: none; flex: 1; min-height: 160px; }
+    .pv-copy-btn { padding: 14px; font-size: 15px; }
+    #copyBtn { display: none; }
+  }
 </style>
 </head>
 <body>
@@ -1482,6 +1501,7 @@
 
 
     <div class="layout-grid">
+      <aside class="preview-panel" id="previewPanel" aria-label="送付用プレビュー"></aside>
       <section class="list-section" id="listSection">
         <button type="button" class="list-toggle" id="listToggle" aria-expanded="false" aria-controls="listBody">
           <span class="lt-title">商品リスト</span>
@@ -2100,6 +2120,7 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
   }
 
   function renderClientItemReview() {
+    if (typeof renderPreviewPanel === 'function') renderPreviewPanel();
     if (!clientItemReviewArea) return;
     var c = currentClient();
     clientItemMatches = c ? computeClientItemMatches(c.id) : [];
@@ -4231,6 +4252,7 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
 
   function renderList() {
     renderListBar();
+    if (typeof renderPreviewPanel === 'function') renderPreviewPanel();
     // ドラッグで並び替え中にFirebaseの他の変更（別デバイスでの編集など）が
     // 割り込んでここが呼ばれても、一覧を丸ごと再描画してドラッグ中のDOMを
     // 壊してしまわないようにする。ドラッグ終了時に改めてrenderList()する。
@@ -4897,12 +4919,17 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
     return state.nameDisplayLang === 'ja' ? it.basePriceJPY : it.proposalPriceJPY;
   }
 
-  function performCopyList() {
+  // 実際にコピーされる文章（プレビューにも確認画面にも、これをそのまま出す）。
+  function buildCopyText() {
     var blocks = state.items.map(function (it) {
       var qty = it.quantity || 1;
       return (displayName(it) || it.englishName) + '\n' + (it.janCode || '') + '✖️' + qty + '\n' + (state.nameDisplayLang === 'ja' ? '' : 'JPY') + Math.round(sendPrice(it));
     });
-    var text = blocks.join('\n\n');
+    return blocks.join('\n\n');
+  }
+
+  function performCopyList() {
+    var text = buildCopyText();
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(function () {
         showSyncNote('送付用リストをコピーしました');
@@ -4921,58 +4948,76 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
   var finalConfirmEl = document.getElementById('finalConfirm');
   function closeFinalConfirm() { finalConfirmEl.hidden = true; finalConfirmEl.innerHTML = ''; }
 
-  function renderFinalConfirm() {
-    if (finalConfirmEl.hidden) return;
-    if (!state.items.length) { closeFinalConfirm(); return; }
+  // コピー前の状態チェック（確認画面とプレビュー欄で共通）。
+  function copyCheckInfo() {
     var isJa = state.nameDisplayLang === 'ja';
     var c = isJa ? null : currentClient();
     var mismatches = c ? computeClientItemMatches(c.id) : [];
-    var mismatchIds = {};
-    mismatches.forEach(function (m) { mismatchIds[m.itemId] = m; });
-    var total = 0, totalQty = 0;
-    var rowsHtml = state.items.map(function (it) {
-      var qty = it.quantity || 1;
-      total += Math.round(sendPrice(it)) * qty; totalQty += qty;
-      var tid = slugify(it.englishName);
-      var cp = c ? findClientPrice(c.id, tid) : null;
-      var tmpl = state.templates.filter(function (t) { return t.id === tid; })[0];
-      var basis = '<span class="fc-basis">相場計算</span>';
-      if (isJa) basis = '<span class="fc-basis">相場（買取スキャナー）</span>';
-      else if (mismatchIds[it.id]) basis = '<span class="fc-basis" style="border-color:var(--danger);color:var(--danger)">価格にズレあり</span>';
-      else if (cp) {
-        var e = clientProposalFor(cp, it.basePriceJPY, it.marginPercent, it.fxRate, it.roundTo100);
-        basis = e.usedFixed ? '<span class="fc-basis fixed">' + esc(c.name) + 'の固定価格</span>' : '<span class="fc-basis">相場計算（固定価格より高い）</span>';
-      } else if (tmpl && tmpl.priceFixed) basis = '<span class="fc-basis fixed">固定価格の商品</span>';
-      return '<div class="fc-row"><div class="fc-row-main"><div class="fc-row-name">' + esc(displayName(it) || it.englishName) + '</div>' +
-        '<div class="fc-row-sub">JAN: ' + (it.janCode ? esc(it.janCode) : '—') + ' ／ 数量 ' + qty + '</div>' + basis + '</div>' +
-        '<div class="fc-row-price">' + fmtYen(sendPrice(it)) + '</div></div>';
-    }).join('');
-    var html = '<div class="sc-sheet" role="dialog" aria-modal="true">' +
-      '<div class="sc-title">送付前の最終確認</div>' +
-      '<div class="fc-total" style="text-align:left">コピーする商品名: ' + (state.nameDisplayLang === 'ja' ? '日本語（日本語名が未登録の商品は英語名）／価格は相場' : '英語／価格は提示価格') + '</div>' +
+    var totalQty = 0;
+    state.items.forEach(function (it) { totalQty += (it.quantity || 1); });
+    var headHtml =
+      '<div class="fc-total" style="text-align:left">コピーする商品名: ' + (isJa ? '日本語（日本語名が未登録の商品は英語名）／価格は相場' : '英語／価格は提示価格') + '</div>' +
       (isJa ? '<div class="fc-client">日本語表示：国内企業向け（買取スキャナーの相場の価格でコピーします）</div>'
        : c ? '<div class="fc-client">取引先: ' + esc(c.name) + '</div>'
          : '<div class="fc-client none">取引先が選択されていません（取引先ごとの固定価格は反映されていません）</div>');
     if (mismatches.length) {
-      html += '<div class="fc-warn"><div>' + mismatches.length + '件、' + esc(c.name) + '向けの価格（固定価格と相場計算の高い方）と異なる商品があります。</div>' +
-        '<button type="button" class="btn-primary" id="fcApplyBtn">高い方の価格に更新する（' + mismatches.length + '件）</button></div>';
+      headHtml += '<div class="fc-warn"><div>' + mismatches.length + '件、' + esc(c.name) + '向けの価格（固定価格と相場計算の高い方）と異なる商品があります。</div>' +
+        '<button type="button" class="btn-primary fc-apply-btn">高い方の価格に更新する（' + mismatches.length + '件）</button></div>';
     }
-    html += '<div class="fc-list">' + rowsHtml + '</div>' +
-      '<div class="fc-total">' + state.items.length + '商品・合計数量 ' + totalQty + '</div>' +
+    return { mismatches: mismatches, totalQty: totalQty, headHtml: headHtml };
+  }
+  function bindCopyApply(root, mismatches, after) {
+    var ap = root.querySelector('.fc-apply-btn');
+    if (ap) ap.addEventListener('click', function () {
+      if (!state.db) { showSyncNote('同期の準備中です。少し待ってからお試しください', true); return; }
+      ap.disabled = true;
+      applyClientItemMatches(mismatches).then(after);
+    });
+  }
+
+  function renderFinalConfirm() {
+    if (finalConfirmEl.hidden) return;
+    if (!state.items.length) { closeFinalConfirm(); return; }
+    var info = copyCheckInfo();
+    finalConfirmEl.innerHTML = '<div class="sc-sheet" role="dialog" aria-modal="true">' +
+      '<div class="sc-title">送付前の最終確認</div>' +
+      info.headHtml +
+      '<div class="fc-sec">この内容がそのままコピーされます</div>' +
+      '<pre class="fc-text">' + esc(buildCopyText()) + '</pre>' +
+      '<div class="fc-total">' + state.items.length + '商品・合計数量 ' + info.totalQty + '</div>' +
       '<div class="fc-btns"><button type="button" class="btn-primary" id="fcOkBtn">確認しました・リストをコピーする</button>' +
       '<button type="button" class="btn-ghost" id="fcCancelBtn">戻って見直す</button></div></div>';
-    finalConfirmEl.innerHTML = html;
     document.getElementById('fcOkBtn').addEventListener('click', function () {
       closeFinalConfirm();
       performCopyList();
     });
     document.getElementById('fcCancelBtn').addEventListener('click', closeFinalConfirm);
-    var ap = document.getElementById('fcApplyBtn');
-    if (ap) ap.addEventListener('click', function () {
-      if (!state.db) { showSyncNote('同期の準備中です。少し待ってからお試しください', true); return; }
-      ap.disabled = true;
-      applyClientItemMatches(mismatches).then(function () { renderFinalConfirm(); });
-    });
+    bindCopyApply(finalConfirmEl, info.mismatches, renderFinalConfirm);
+  }
+
+  // 広い画面（約1500px以上）では、右側にいつでもプレビューを出し、
+  // 見ながらそのままコピーできる（確認のポップアップは出さない）。
+  var previewPanelEl = document.getElementById('previewPanel');
+  function renderPreviewPanel() {
+    if (!previewPanelEl) return;
+    if (!state.itemsLoaded) { previewPanelEl.innerHTML = ''; return; }
+    if (!state.items.length) {
+      previewPanelEl.innerHTML = '<div class="pv-title">送付用プレビュー</div><div class="scanner-box-none">商品がまだありません。</div>';
+      return;
+    }
+    var info = copyCheckInfo();
+    // 文章の部分だけ更新しやすいよう、スクロール位置を保つ
+    var oldPre = previewPanelEl.querySelector('.fc-text');
+    var scrollTop = oldPre ? oldPre.scrollTop : 0;
+    previewPanelEl.innerHTML =
+      '<div class="pv-title">送付用プレビュー</div>' +
+      info.headHtml +
+      '<pre class="fc-text pv-text">' + esc(buildCopyText()) + '</pre>' +
+      '<div class="fc-total">' + state.items.length + '商品・合計数量 ' + info.totalQty + '</div>' +
+      '<button type="button" class="btn-primary pv-copy-btn" id="pvCopyBtn">この内容でコピーする</button>';
+    var pre = previewPanelEl.querySelector('.fc-text'); if (pre) pre.scrollTop = scrollTop;
+    document.getElementById('pvCopyBtn').addEventListener('click', performCopyList);
+    bindCopyApply(previewPanelEl, info.mismatches, renderPreviewPanel);
   }
 
   copyBtn.addEventListener('click', function () {
