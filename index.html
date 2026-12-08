@@ -1071,6 +1071,9 @@
     color: var(--text-muted);
     letter-spacing: 0.02em;
   }
+  .sc-regname { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--accent); border-radius: var(--radius-sm); background: var(--accent-soft); }
+  .sc-regname-en { font-size: 15px; font-weight: 700; word-break: break-word; }
+  .sc-regname-ja { font-size: 12.5px; color: var(--text-muted); word-break: break-word; }
   .name-suggest-item .ns-sub { display: block; font-size: 11px; color: var(--text-muted); margin-top: 2px; font-weight: 400; }
   .add-details { border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); }
   .add-details > summary { cursor: pointer; padding: 10px 12px; font-size: 13px; font-weight: 600; list-style: none; display: flex; flex-direction: column; gap: 2px; }
@@ -3003,7 +3006,9 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
       nameOpts.push({ en: tmpl.englishName, ja: tmpl.japaneseName || '', sub: '登録済みの商品名' + (tmpl.japaneseName ? '｜' + tmpl.japaneseName : '') });
       seen[tmpl.englishName.toLowerCase()] = true;
     }
-    if (refNames.length) {
+    // 登録済みの商品は名前が決まっているので、買取スキャナーの名前の候補や手入力は
+    // 出さない（見づらくなるため）。未登録の商品だけ候補から選ぶ。
+    if (!tmpl && refNames.length) {
       var best = pickBestName(refNames);
       [best].concat(refNames.filter(function (n) { return n !== best; })).forEach(function (n) {
         var en = guessEnglishName(n);
@@ -3019,21 +3024,28 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
     var dup = state.items.filter(function (it) {
       return jan ? (it.janCode || '').trim() === jan : (tmpl && it.englishName.toLowerCase() === tmpl.englishName.toLowerCase());
     });
-    sc = { mode: mode, jan: jan, tmpl: tmpl, nameOpts: nameOpts, priceOpts: priceOpts, nameSel: null, priceSel: null, hasCsv: hasCsv, dup: dup };
+    sc = { mode: mode, registered: !!tmpl, jan: jan, tmpl: tmpl, nameOpts: nameOpts, priceOpts: priceOpts, nameSel: null, priceSel: null, hasCsv: hasCsv, dup: dup };
 
     var status = tmpl ? '登録済みの商品' : (refNames.length || offers.length ? '未登録（買取スキャナーのCSVにあり）' : '未登録（CSVにも見つかりません）');
     var html = '<div class="sc-sheet" role="dialog" aria-modal="true">' +
       '<div class="sc-head"><div class="sc-title">' + (mode === 'search' ? '商品の確認' : '読み取り結果の確認') + '</div></div>' +
       '<div class="sc-jan"><span class="mono">' + (jan ? 'JAN ' + esc(jan) : 'JANコード未登録') + '</span><span class="sc-badge' + (tmpl ? ' reg' : '') + '">' + status + '</span></div>' +
       (dup.length ? '<div class="sc-dup">この商品は、すでに商品リストにあります（数量 ' + dup.map(function (d) { return d.quantity || 1; }).join('・') + '）。</div>' : '') +
-      '<div class="sc-sec">商品名を選んでください</div><div class="sc-opts">' +
+      (tmpl
+        ? '<div class="sc-sec">商品名</div><div class="sc-regname"><input type="radio" name="scName" value="0" checked hidden>' +
+            '<div class="sc-regname-en">' + esc(tmpl.englishName) + '</div>' +
+            (tmpl.japaneseName
+              ? '<div class="sc-regname-ja">' + esc(tmpl.japaneseName) + '</div>'
+              : '<input type="text" class="sc-in" id="scJaOnly" placeholder="日本語の商品名（任意）" autocomplete="off">') +
+          '</div>'
+        : '<div class="sc-sec">商品名を選んでください</div><div class="sc-opts">' +
       nameOpts.map(function (o, i) {
         return '<label class="sc-opt"><input type="radio" name="scName" value="' + i + '"><span class="sc-opt-body"><span class="sc-opt-main">' + esc(o.en) + '</span><span class="sc-opt-sub">' + esc(o.sub) + '</span></span></label>';
       }).join('') +
       '<label class="sc-opt"><input type="radio" name="scName" value="manual"><span class="sc-opt-body"><span class="sc-opt-main">手入力する</span>' +
         '<input type="text" class="sc-in" id="scManualEn" placeholder="英語の商品名（例：Canon EOS R5 Body）" autocomplete="off">' +
         '<input type="text" class="sc-in" id="scManualJa" placeholder="日本語の商品名（任意）" autocomplete="off"></span></label>' +
-      '</div>' +
+      '</div>') +
       '<div class="sc-sec">相場を選んでください' + (offers.length ? '（買取業者ごと）' : '') + '</div>' +
       (!offers.length ? '<div class="sc-hint">' + (!jan ? 'この商品はJANコードが未登録のため、各社の相場は出ません（追加欄の「新しい商品を登録する」でJANコードを登録すると出ます）。' : hasCsv ? 'このJANコードの買取スキャナー価格はCSVに見つかりませんでした。' : '買取スキャナーのCSVを読み込むと、ここに各社の価格が出ます。') + '</div>' : '') +
       '<div class="sc-opts">' +
@@ -3066,6 +3078,10 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
       return en ? { en: en, ja: document.getElementById('scManualJa').value.trim() } : null;
     }
     var o = sc.nameOpts[parseInt(v, 10)];
+    if (o && sc.registered && !o.ja) {
+      var jaOnly = document.getElementById('scJaOnly');
+      return { en: o.en, ja: jaOnly ? jaOnly.value.trim() : '' };
+    }
     return o ? { en: o.en, ja: o.ja } : null;
   }
   function scSelectedPrice() {
