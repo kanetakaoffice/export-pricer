@@ -554,8 +554,8 @@
   }
   .scanner-chip:hover { border-color: var(--accent); color: var(--accent-strong); }
   .scanner-chip.pri, .csv-offer-chip.pri { font-weight: 700; border-color: var(--accent); }
-  .low-offers-label { flex-basis: 100%; width: 100%; font-size: 11px; color: var(--text-muted); margin-top: 4px; }
-  .scanner-chip.low, .csv-offer-chip.low, .sc-opt.low { opacity: .65; }
+  .sc-opt.pri { border-color: var(--accent); }
+  .sc-opt.pri .sc-opt-main, .sc-opt.pri .sc-price { font-weight: 700; }
 
   .e-offer-result { margin-top: 8px; font-size: 12px; line-height: 1.5; }
   .e-offer-result.note { color: var(--accent-strong); }
@@ -1745,15 +1745,11 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
           </label>
         </div>
         <div class="field full">
-          <label for="defPriShops">参考にする買取業者（カンマ区切り）</label>
+          <label for="defPriShops">参考にする買取業者（カンマ区切り・代表の指定）</label>
           <input type="text" id="defPriShops" autocomplete="off" placeholder="一丁目、森森、ウィキ">
         </div>
-        <div class="field full">
-          <label for="defLowShops">参考にしない買取業者（カンマ区切り）</label>
-          <input type="text" id="defLowShops" autocomplete="off" placeholder="ルデヤ、SY、ホムラ、パンダ">
-        </div>
         <div class="settings-note">
-          CSVを読み込むと、「参考にする買取業者」の中で一番高い価格が自動で選ばれます（★・最高値も同じ）。「参考にしない買取業者」の相場も、各社の最後に薄く表示されますが、自動では選ばれません。変更した後は、CSVをもう一度読み込むと更新候補に反映されます。
+          CSVを読み込むと、「参考にする買取業者」の中で一番高い価格が自動で選ばれます（★・最高値も同じ）。この会社は相場の欄で枠と文字が太く表示されます。それ以外の会社は参考にしない会社として、高い順に並びます。変更した後は、CSVをもう一度読み込むと更新候補に反映されます。
         </div>
       </div>
     </details>
@@ -1818,17 +1814,17 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
   // 価格が信用できないので除外。相場の並び順は「参考3社 → その他 → 参考にしない会社」、
   // 各グループの中は高い順。先頭（★・最高値）は参考3社の中の最高値になる。
   var SHOP_CFG_KEY = 'kntk_export_pricer_shop_cfg_v1';
-  var DEFAULT_SHOP_CFG = { priority: ['一丁目', '森森', 'ウィキ'], low: ['ルデヤ', 'SY', 'ホムラ', 'パンダ'] };
+  var DEFAULT_SHOP_CFG = { priority: ['一丁目', '森森', 'ウィキ'] };
   var shopCfg = loadShopCfg();
   function loadShopCfg() {
     try {
       var raw = localStorage.getItem(SHOP_CFG_KEY);
       if (raw) {
         var c = JSON.parse(raw);
-        if (c && Array.isArray(c.priority) && Array.isArray(c.low)) return c;
+        if (c && Array.isArray(c.priority)) return { priority: c.priority };
       }
     } catch (e) { /* ignore */ }
-    return { priority: DEFAULT_SHOP_CFG.priority.slice(), low: DEFAULT_SHOP_CFG.low.slice() };
+    return { priority: DEFAULT_SHOP_CFG.priority.slice() };
   }
   function saveShopCfgLocal() {
     try { localStorage.setItem(SHOP_CFG_KEY, JSON.stringify(shopCfg)); } catch (e) { /* ignore */ }
@@ -1844,11 +1840,9 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
     if (/^[A-Z0-9]+$/.test(k)) return false; // SY のような英数字だけの名前は完全一致のみ
     return n.indexOf(k) !== -1;
   }
-  // 0 = 参考にする会社, 1 = どちらでもない, 2 = 参考にしない会社
+  // 0 = 参考にする会社（代表が指定した3社）, 1 = それ以外
   function shopTier(name) {
-    if (shopCfg.priority.some(function (k) { return shopMatches(name, k); })) return 0;
-    if (shopCfg.low.some(function (k) { return shopMatches(name, k); })) return 2;
-    return 1;
+    return shopCfg.priority.some(function (k) { return shopMatches(name, k); }) ? 0 : 1;
   }
   function orderOffers(offers) {
     return (offers || []).map(function (o) { return { shop: o.shop, price: o.price, tier: shopTier(o.shop) }; })
@@ -1857,14 +1851,9 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
   function normalizeIndexOrder(idx) {
     Object.keys(idx || {}).forEach(function (jan) { idx[jan] = orderOffers(idx[jan]); });
   }
-  // 「参考にしない会社」も表示する。ただし最後に、薄い色で、見出しを付けて並べる
+  // 参考にする3社を先頭（太字・枠付き）に、それ以外は高い順に並べる
   function offerChipsSplit(offers, chipFn) {
-    var main = '', low = '', n = 0;
-    offers.forEach(function (o, i) {
-      var h = chipFn(o, i);
-      if (o.tier === 2) { low += h.replace('class="', 'class="low '); n++; } else { main += h; }
-    });
-    return main + (n ? '<span class="low-offers-label">参考にしない会社（信用できない価格）</span>' + low : '');
+    return offers.map(function (o, i) { return chipFn(o, i); }).join('');
   }
   function topTagText(o) {
     if (!o) return '';
@@ -2124,11 +2113,9 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
   }
   // 参考にする／しない買取業者（全端末で共通にするため Firebase にも保存）
   var defPriShops = document.getElementById('defPriShops');
-  var defLowShops = document.getElementById('defLowShops');
   function applyShopCfgToForm() {
-    if (!defPriShops || !defLowShops) return;
+    if (!defPriShops) return;
     if (document.activeElement !== defPriShops) defPriShops.value = shopCfg.priority.join('、');
-    if (document.activeElement !== defLowShops) defLowShops.value = shopCfg.low.join('、');
   }
   function refreshAfterShopCfg() {
     normalizeIndexOrder(csvIndexByJan);
@@ -2139,17 +2126,17 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
   function scheduleShopCfgSave() {
     clearTimeout(shopCfgSaveTimer);
     shopCfgSaveTimer = setTimeout(function () {
-      shopCfg = { priority: parseShopList(defPriShops.value), low: parseShopList(defLowShops.value) };
+      shopCfg = { priority: parseShopList(defPriShops.value) };
       saveShopCfgLocal();
       refreshAfterShopCfg();
       if (state.db) {
-        state.db.doc('settings/shops').set({ priority: shopCfg.priority, low: shopCfg.low, updatedAt: new Date().toISOString() })
+        state.db.doc('settings/shops').set({ priority: shopCfg.priority, updatedAt: new Date().toISOString() })
           .catch(function () { showSyncNote('買取業者の設定の保存に失敗しました', true); });
       }
     }, 600);
   }
-  if (defPriShops && defLowShops) {
-    [defPriShops, defLowShops].forEach(function (el) { el.addEventListener('input', scheduleShopCfgSave); });
+  if (defPriShops) {
+    defPriShops.addEventListener('input', scheduleShopCfgSave);
     applyShopCfgToForm();
   }
 
@@ -3220,15 +3207,9 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
       '<div class="sc-sec">相場を選んでください' + (offers.length ? '（買取業者ごと）' : '') + '</div>' +
       (!offers.length ? '<div class="sc-hint">' + (!jan ? 'この商品はJANコードが未登録のため、各社の相場は出ません（商品リストの「編集」でJANコードを入れると、次回から出ます）。' : hasCsv ? 'このJANコードの買取スキャナー価格はCSVに見つかりませんでした。' : '買取スキャナーのCSVを読み込むと、ここに各社の価格が出ます。') + '</div>' : '') +
       '<div class="sc-opts">' +
-      (function () {
-        var lowN = priceOpts.filter(function (o) { return o.tier === 2; }).length;
-        var rowHtml = function (o, i) {
-          return '<label class="sc-opt' + (o.tier === 2 ? ' low' : '') + '"><input type="radio" name="scPrice" value="' + i + '"><span class="sc-opt-body sc-price-row"><span class="sc-opt-main">' + esc(o.main) + (o.tag ? '<span class="sc-tag">' + o.tag + '</span>' : '') + '</span><span class="sc-price mono">&yen;' + Math.round(o.price).toLocaleString('ja-JP') + '</span></span></label>';
-        };
-        var mainH = '', lowH = '';
-        priceOpts.forEach(function (o, i) { if (o.tier === 2) lowH += rowHtml(o, i); else mainH += rowHtml(o, i); });
-        return mainH + (lowN ? '<div class="low-offers-label">参考にしない会社（信用できない価格）</div>' + lowH : '');
-      })() +
+      priceOpts.map(function (o, i) {
+        return '<label class="sc-opt' + (o.tier === 0 ? ' pri' : '') + '"><input type="radio" name="scPrice" value="' + i + '"><span class="sc-opt-body sc-price-row"><span class="sc-opt-main">' + esc(o.main) + (o.tag ? '<span class="sc-tag">' + o.tag + '</span>' : '') + '</span><span class="sc-price mono">&yen;' + Math.round(o.price).toLocaleString('ja-JP') + '</span></span></label>';
+      }).join('') +
       '<label class="sc-opt"><input type="radio" name="scPrice" value="manual"><span class="sc-opt-body"><span class="sc-opt-main">手入力する</span>' +
         '<input type="number" class="sc-in" id="scManualPrice" inputmode="numeric" placeholder="相場 (JPY)"></span></label>' +
       '</div>' +
@@ -4038,7 +4019,7 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
     '</div>';
     html += '<div class="csv-review-list">' + csvMatches.map(function (m, i) {
       var offersHtml = offerChipsSplit(m.offers, function (o, oi) {
-        return '<button type="button" class="csv-offer-chip' + (oi === m.selectedOfferIdx ? ' is-selected' : '') + '" data-mi="' + i + '" data-oi="' + oi + '">' +
+        return '<button type="button" class="csv-offer-chip' + (o.tier === 0 ? ' pri' : '') + (oi === m.selectedOfferIdx ? ' is-selected' : '') + '" data-mi="' + i + '" data-oi="' + oi + '">' +
           esc(o.shop) + ' &yen;' + Math.round(o.price).toLocaleString('ja-JP') + '</button>';
       });
       return (
@@ -4121,7 +4102,7 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
     '</div>';
     html += '<div class="csv-review-list">' + csvItemMatches.map(function (m, i) {
       var offersHtml = offerChipsSplit(m.offers, function (o, oi) {
-        return '<button type="button" class="csv-offer-chip' + (oi === m.selectedOfferIdx ? ' is-selected' : '') + '" data-mi="' + i + '" data-oi="' + oi + '">' +
+        return '<button type="button" class="csv-offer-chip' + (o.tier === 0 ? ' pri' : '') + (oi === m.selectedOfferIdx ? ' is-selected' : '') + '" data-mi="' + i + '" data-oi="' + oi + '">' +
           esc(o.shop) + ' &yen;' + Math.round(o.price).toLocaleString('ja-JP') + '</button>';
       });
       return (
@@ -5497,8 +5478,8 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
     db.doc('settings/shops').onSnapshot(function (snap) {
       if (!snap.exists) return;
       var d = snap.data() || {};
-      if (Array.isArray(d.priority) && Array.isArray(d.low)) {
-        shopCfg = { priority: d.priority.slice(), low: d.low.slice() };
+      if (Array.isArray(d.priority)) {
+        shopCfg = { priority: d.priority.slice() };
         saveShopCfgLocal();
         applyShopCfgToForm();
         refreshAfterShopCfg();
