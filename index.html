@@ -554,13 +554,8 @@
   }
   .scanner-chip:hover { border-color: var(--accent); color: var(--accent-strong); }
   .scanner-chip.pri, .csv-offer-chip.pri { font-weight: 700; border-color: var(--accent); }
-  .low-offers { flex-basis: 100%; width: 100%; margin-top: 2px; }
-  .low-offers > summary { cursor: pointer; font-size: 11.5px; color: var(--text-muted); padding: 4px 0; list-style: none; }
-  .low-offers > summary::-webkit-details-marker { display: none; }
-  .low-offers > summary::before { content: '▸ '; }
-  .low-offers[open] > summary::before { content: '▾ '; }
-  .low-offers-body { display: flex; flex-wrap: wrap; gap: 6px; opacity: .75; }
-  .sc-opts .low-offers-body { flex-direction: column; opacity: .85; }
+  .low-offers-label { flex-basis: 100%; width: 100%; font-size: 11px; color: var(--text-muted); margin-top: 4px; }
+  .scanner-chip.low, .csv-offer-chip.low, .sc-opt.low { opacity: .65; }
 
   .e-offer-result { margin-top: 8px; font-size: 12px; line-height: 1.5; }
   .e-offer-result.note { color: var(--accent-strong); }
@@ -1758,7 +1753,7 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
           <input type="text" id="defLowShops" autocomplete="off" placeholder="ルデヤ、SY、ホムラ、パンダ">
         </div>
         <div class="settings-note">
-          CSVを読み込むと、「参考にする買取業者」の中で一番高い価格が自動で選ばれます（★・最高値も同じ）。「参考にしない買取業者」の相場は折りたたんで表示され、自動では選ばれません。変更した後は、CSVをもう一度読み込むと更新候補に反映されます。
+          CSVを読み込むと、「参考にする買取業者」の中で一番高い価格が自動で選ばれます（★・最高値も同じ）。「参考にしない買取業者」の相場も、各社の最後に薄く表示されますが、自動では選ばれません。変更した後は、CSVをもう一度読み込むと更新候補に反映されます。
         </div>
       </div>
     </details>
@@ -1862,14 +1857,14 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
   function normalizeIndexOrder(idx) {
     Object.keys(idx || {}).forEach(function (jan) { idx[jan] = orderOffers(idx[jan]); });
   }
-  // 「参考にしない会社」は折りたたんで、タップした時だけ見えるようにする
+  // 「参考にしない会社」も表示する。ただし最後に、薄い色で、見出しを付けて並べる
   function offerChipsSplit(offers, chipFn) {
     var main = '', low = '', n = 0;
     offers.forEach(function (o, i) {
       var h = chipFn(o, i);
-      if (o.tier === 2) { low += h; n++; } else { main += h; }
+      if (o.tier === 2) { low += h.replace('class="', 'class="low '); n++; } else { main += h; }
     });
-    return main + (n ? '<details class="low-offers"><summary>参考にしない会社の相場（' + n + '社）</summary><div class="low-offers-body">' + low + '</div></details>' : '');
+    return main + (n ? '<span class="low-offers-label">参考にしない会社（信用できない価格）</span>' + low : '');
   }
   function topTagText(o) {
     if (!o) return '';
@@ -3228,11 +3223,11 @@ Sony FE 50mm F1.2 GM	160000"></textarea>
       (function () {
         var lowN = priceOpts.filter(function (o) { return o.tier === 2; }).length;
         var rowHtml = function (o, i) {
-          return '<label class="sc-opt"><input type="radio" name="scPrice" value="' + i + '"><span class="sc-opt-body sc-price-row"><span class="sc-opt-main">' + esc(o.main) + (o.tag ? '<span class="sc-tag">' + o.tag + '</span>' : '') + '</span><span class="sc-price mono">&yen;' + Math.round(o.price).toLocaleString('ja-JP') + '</span></span></label>';
+          return '<label class="sc-opt' + (o.tier === 2 ? ' low' : '') + '"><input type="radio" name="scPrice" value="' + i + '"><span class="sc-opt-body sc-price-row"><span class="sc-opt-main">' + esc(o.main) + (o.tag ? '<span class="sc-tag">' + o.tag + '</span>' : '') + '</span><span class="sc-price mono">&yen;' + Math.round(o.price).toLocaleString('ja-JP') + '</span></span></label>';
         };
         var mainH = '', lowH = '';
         priceOpts.forEach(function (o, i) { if (o.tier === 2) lowH += rowHtml(o, i); else mainH += rowHtml(o, i); });
-        return mainH + (lowN ? '<details class="low-offers"><summary>参考にしない会社の相場（' + lowN + '社）</summary><div class="low-offers-body">' + lowH + '</div></details>' : '');
+        return mainH + (lowN ? '<div class="low-offers-label">参考にしない会社（信用できない価格）</div>' + lowH : '');
       })() +
       '<label class="sc-opt"><input type="radio" name="scPrice" value="manual"><span class="sc-opt-body"><span class="sc-opt-main">手入力する</span>' +
         '<input type="number" class="sc-in" id="scManualPrice" inputmode="numeric" placeholder="相場 (JPY)"></span></label>' +
